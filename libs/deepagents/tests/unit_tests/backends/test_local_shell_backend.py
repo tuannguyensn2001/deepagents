@@ -278,7 +278,7 @@ def test_local_shell_backend_stderr_formatting() -> None:
 def test_local_shell_backend_custom_shell_executable() -> None:
     """Test that custom shell executable can be specified."""
     with tempfile.TemporaryDirectory() as tmpdir:
-        backend = LocalShellBackend(root_dir=tmpdir, inherit_env=True, shell_executable="sh")
+        backend = LocalShellBackend(root_dir=tmpdir, inherit_env=True, executable="/bin/sh")
 
 
         # Execute command using the specified shell
@@ -292,12 +292,12 @@ def test_local_shell_backend_custom_shell_executable() -> None:
 
 
 def test_local_shell_backend_execute_with_shell_executable_override() -> None:
-    """Test that shell_executable can be overridden per-command."""
+    """Test that executable can be overridden per-command."""
     with tempfile.TemporaryDirectory() as tmpdir:
-        backend = LocalShellBackend(root_dir=tmpdir, inherit_env=True, shell_executable="sh")
+        backend = LocalShellBackend(root_dir=tmpdir, inherit_env=True, executable="/bin/sh")
 
         # Override shell executable for this specific command
-        result = backend.execute("echo test", shell_executable="sh")
+        result = backend.execute("echo test", executable="sh")
 
         assert result.exit_code == 0
         assert "test" in result.output

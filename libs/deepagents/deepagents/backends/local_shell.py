@@ -110,7 +110,7 @@ class LocalShellBackend(FilesystemBackend, SandboxBackendProtocol):
         max_output_bytes: int = 100_000,
         env: dict[str, str] | None = None,
         inherit_env: bool = False,
-        shell_executable: str | None = None,
+        executable: str | None = None,
     ) -> None:
         """Initialize local shell backend with filesystem access.
 
@@ -159,7 +159,7 @@ class LocalShellBackend(FilesystemBackend, SandboxBackendProtocol):
                 When False (default), only variables in `env` dict are available.
                 When True, inherits all `os.environ` variables and applies `env` overrides.
 
-            shell_executable: Path to the shell executable to use for command execution.
+            executable: Path to the shell executable to use for command execution.
                 When None (default), uses the system default (`/bin/sh` on most systems).
                 Set to `"zsh"` to use zsh, `"bash"` for bash, etc.
 
@@ -213,7 +213,7 @@ class LocalShellBackend(FilesystemBackend, SandboxBackendProtocol):
 
         # Generate unique sandbox ID
         self._sandbox_id = f"local-{uuid.uuid4().hex[:8]}"
-        self._shell_executable = shell_executable
+        self._shell_executable = executable
 
     @property
     def id(self) -> str:
@@ -229,7 +229,7 @@ class LocalShellBackend(FilesystemBackend, SandboxBackendProtocol):
         command: str,
         *,
         timeout: int | None = None,
-        shell_executable: str | None = None,
+        executable: str | None = None,
     ) -> ExecuteResponse:
         r"""Execute a shell command directly on the host system.
 
@@ -259,10 +259,10 @@ class LocalShellBackend(FilesystemBackend, SandboxBackendProtocol):
                 **Security:** This string is passed directly to the shell. Agents can
                 execute arbitrary commands including pipes, redirects, command
                 substitution, etc.
-            shell_executable: Maximum time in seconds to wait for this command.
+            executable: Path to the shell executable to use (e.g., `"zsh"`, `"/bin/bash"`).
 
                 Overrides the default timeout set at init and the instance-level
-                `shell_executable` setting.
+                `executable` setting.
 
                 If None, uses the instance-level setting.
             timeout: Maximum time in seconds to wait for this command.
@@ -301,7 +301,7 @@ class LocalShellBackend(FilesystemBackend, SandboxBackendProtocol):
             result = backend.execute("make build", timeout=300)
 
             # Use zsh instead of the default shell
-            result = backend.execute("ls -la", shell_executable="zsh")
+            result = backend.execute("ls -la", executable="zsh")
 
 
             # Commands run in root_dir, but can access any path
@@ -321,34 +321,20 @@ class LocalShellBackend(FilesystemBackend, SandboxBackendProtocol):
             raise ValueError(msg)
 
         try:
-            effective_shell = shell_executable if shell_executable is not None else self._shell_executable
+            effective_executable = executable if executable is not None else self._shell_executable
 
-            if effective_shell:
-                # Use specified shell executable with -c flag
-                result = subprocess.run(  # noqa: S603
-                    [effective_shell, "-c", command],
-                    check=False,
-                    shell=False,
-                    capture_output=True,
-                    stdin=subprocess.DEVNULL,
-                    text=True,
-                    timeout=effective_timeout,
-                    env=self._env,
-                    cwd=str(self.cwd),
-                )
-            else:
-                # Use system shell (shell=True)
-                result = subprocess.run(  # noqa: S602
-                    command,
-                    check=False,
-                    shell=True,  # Intentional: designed for LLM-controlled shell execution
-                    capture_output=True,
-                    stdin=subprocess.DEVNULL,  # Prevent hanging on commands that read stdin (e.g. python, cat)
-                    text=True,
-                    timeout=effective_timeout,
-                    env=self._env,
-                    cwd=str(self.cwd),  # Use the root_dir from FilesystemBackend
-                )
+            result = subprocess.run(  # noqa: S602
+                command,
+                check=False,
+                shell=True,  # Intentional: designed for LLM-controlled shell execution
+                capture_output=True,
+                stdin=subprocess.DEVNULL,  # Prevent hanging on commands that read stdin (e.g. python, cat)
+                text=True,
+                timeout=effective_timeout,
+                env=self._env,
+                cwd=str(self.cwd),  # Use the root_dir from FilesystemBackend
+                executable=effective_executable,  # Use specified shell (e.g., zsh, bash)
+            )
 
             # Combine stdout and stderr
             # Prefix each stderr line with [stderr] for clear attribution.
